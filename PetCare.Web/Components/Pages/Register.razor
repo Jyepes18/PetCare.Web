@@ -1,0 +1,27 @@
+@page "/registro"
+@inherits PageBase
+@inject UserApiService UserApi
+<PageTitle>Registro · PetCare</PageTitle>
+<div class="auth-view is-active"><section class="auth-card auth-card-wide">
+<a class="back-link" href="/ingresar">← Volver al inicio de sesión</a><h1>Registro en PetCare</h1>
+<Feedback Busy="Busy" Error="@Error" Notice="@Notice" />
+@if (!created) {
+<EditForm Model="form" OnValidSubmit="Save" class="form-stack"><DataAnnotationsValidator />
+<label class="field">Nombre completo<InputText @bind-Value="form.Nombre" autocomplete="name" maxlength="150" /></label><ValidationMessage For="() => form.Nombre" />
+<label class="field">Correo electrónico<InputText @bind-Value="form.Correo" type="email" autocomplete="email" maxlength="150" /></label><ValidationMessage For="() => form.Correo" />
+<label class="field">Contraseña<InputText @bind-Value="form.Contrasena" type="@(visible ? "text" : "password")" autocomplete="new-password" /></label><ValidationMessage For="() => form.Contrasena" />
+<label class="field">Confirmar contraseña<InputText @bind-Value="form.Confirmar" type="@(visible ? "text" : "password")" autocomplete="new-password" /></label><ValidationMessage For="() => form.Confirmar" />
+<button type="button" class="text-button" aria-pressed="@visible" @onclick="() => visible = !visible">@(visible ? "Ocultar contraseñas" : "Mostrar contraseñas")</button>
+<label>Tipo de usuario<InputSelect @bind-Value="form.TipoUsuario">@foreach(var role in Enum.GetValues<TipoUsuario>()){<option value="@role">@role</option>}</InputSelect></label>
+<button class="button button-primary" disabled="@Busy">Registrarse</button></EditForm>
+} else { <a class="button button-primary" href="/ingresar">Iniciar sesión</a> }
+</section></div>
+@code {
+    private Registration form = new();
+    private bool created, visible;
+    private Task Save() => Run(async () => {
+        Notice = await UserApi.Register(new User { Nombre = form.Nombre.Trim(), Correo = form.Correo.Trim(), Contrasena = form.Contrasena, TipoUsuario = form.TipoUsuario });
+        form = new();
+        created = true;
+    });
+}

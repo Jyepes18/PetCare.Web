@@ -1,0 +1,56 @@
+@page "/reservas/{Id:int}"
+@inherits PageBase
+@attribute [Authorize(Roles = "Cliente")]
+@inject ReservationApiService ReservationApi
+@inject PetApiService PetApi
+@inject ProviderApiService ProviderApi
+@inject ServiceApiService ServiceApi
+<PageTitle>Detalle de la reserva · PetCare</PageTitle>
+<a href="/reservas" class="back-link">← Mis reservas</a>
+<Feedback Busy="Busy" Error="@Error" Notice="@Notice" />
+@if (record is not null)
+{
+    <article class="confirmation-card">
+        <p class="eyebrow">Reserva #@record.Id</p>
+        <h1>@service</h1>
+        <StatusBadge State="record.Estado" />
+        @if (record.Estado == ReservationStatus.Pendiente)
+        {
+            <p>Tu solicitud está esperando la confirmación del prestador.</p>
+        }
+        <dl class="confirmation-details">
+            <dt>Prestador</dt><dd>@business</dd>
+            <dt>Mascota</dt><dd>@pet</dd>
+            <dt>Fecha</dt><dd>@record.Fecha.ToString("D")</dd>
+            <dt>Horario</dt><dd>@Hour(record.HoraInicio) a @Hour(record.HoraFin)</dd>
+            <dt>Precio</dt><dd>@Money(record.Precio)</dd>
+            @if (!string.IsNullOrWhiteSpace(record.Observaciones))
+            {
+                <dt>Observaciones</dt><dd>@record.Observaciones</dd>
+            }
+            @if (!string.IsNullOrWhiteSpace(record.MotivoCancelacion))
+            {
+                <dt>Motivo de cancelación</dt><dd>@record.MotivoCancelacion</dd>
+            }
+        </dl>
+        <a class="button button-primary" href="/reservas">Ver mis reservas</a>
+        <a href="/inicio">Volver al inicio</a>
+    </article>
+}
+@code {
+    [Parameter] public int Id { get; set; }
+    private ReservationResponse? record;
+    private string service = "", business = "", pet = "";
+
+    protected override Task OnParametersSetAsync() => Run(async () =>
+    {
+        record = null;
+        var user = await UserId();
+        var item = await ReservationApi.Get(Id);
+        if (item.ClienteId != user) throw new ApiException("No se encontró la reserva en tu cuenta.");
+        service = (await ServiceApi.Get(item.ServicioId)).Nombre;
+        business = (await ProviderApi.Get(item.PrestadorId)).NombreNegocio;
+        pet = (await PetApi.Get(item.MascotaId)).Nombre;
+        record = item;
+    });
+}

@@ -1,0 +1,21 @@
+@inherits PageBase
+@inject ReservationApiService Reservations
+<Feedback Busy="Busy" Error="@Error" Notice="@Notice" />
+<div class="search-panel"><label>Fecha<input type="date" @bind="date" /></label><label>Estado<select @bind="state"><option value="">Todos los estados</option>@foreach(var s in Enum.GetValues<ReservationStatus>()){<option value="@s">@s</option>}</select></label></div>
+@if(IsAgenda && loaded){<div class="agenda-summary"><Stat Label="Total" Value="@ByDate.Count().ToString()" /><Stat Label="Pendientes" Value="@ByDate.Count(r => r.Estado == ReservationStatus.Pendiente).ToString()" /><Stat Label="Confirmadas" Value="@ByDate.Count(r => r.Estado == ReservationStatus.Confirmada).ToString()" /></div>}
+@if(loaded && !Visible.Any()){<p class="empty-state">No hay reservas para los filtros seleccionados.</p>}
+<div class="agenda-list">@foreach(var r in Visible){<ReservationCard @key="r.Id" Item="r" IsAgenda="IsAgenda" Changed="Load" />}</div>
+@code {
+    [Parameter] public bool IsAgenda { get; set; }
+    private DateTime? date;
+    private ReservationStatus? state;
+    private ReservationResponse[] rows = [];
+    private bool loaded;
+    private IEnumerable<ReservationResponse> ByDate => rows.Where(r => date is null || r.Fecha.Date == date.Value.Date);
+    private IEnumerable<ReservationResponse> Visible => ByDate.Where(r => state is null || r.Estado == state).OrderBy(r => r.Fecha.Date).ThenBy(r => r.HoraInicio);
+    protected override Task OnInitializedAsync(){ if(IsAgenda) date = Now.Date; return Load(); }
+    private Task Load() => Run(async () => {
+        rows = IsAgenda ? await Reservations.Provider() : await Reservations.Client();
+        loaded = true;
+    });
+}

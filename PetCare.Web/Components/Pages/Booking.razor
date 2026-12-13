@@ -1,0 +1,66 @@
+@page "/reservar/{ProviderId:int}"
+@inherits PageBase
+@attribute [Authorize(Roles = "Cliente")]
+@inject ProviderApiService ProviderApi
+@inject PetApiService PetApi
+@inject ServiceApiService ServiceApi
+@inject AvailabilityApiService AvailabilityApi
+@inject ReservationApiService ReservationApi
+<PageTitle>Reservar servicio · PetCare</PageTitle>
+@page "/reservar/{ProviderId:int}/{ServiceId:int}"
+<Feedback Busy="Busy" Error="@Error" Notice="@Notice" />
+@if(saved){
+<section class="confirmation-card"><div class="confirmation-icon">✓</div><h1>Solicitud registrada</h1><p>La solicitud queda pendiente de confirmación del prestador. Puedes consultar su estado en Mis reservas.</p><a class="button button-primary" href="/reservas">Ver mis reservas</a> <a href="/inicio">Volver al inicio</a></section>
+}else if(provider is not null){
+<div class="booking-layout"><aside class="booking-summary"><p class="eyebrow">Tu selección</p><h2>@provider.NombreNegocio</h2><p>@provider.NombreCategoria</p>
+@if(Selected is not null){<p>@Selected.Nombre</p><p>@Money(Selected.Precio) · @Selected.DuracionMinutos min</p>}
+@if(slot is not null){<p>@form.Fecha.ToString("D") · @Hour(slot.Value)</p><p>@pets.FirstOrDefault(x => x.Id == form.MascotaId)?.Nombre</p>}
+</aside><section class="form-panel"><h1>Reservar servicio</h1>
+@if(pets.Length == 0){<p>Necesitas una mascota activa para reservar.</p><a href="/mascotas">Mis mascotas</a>}
+else if(services.Length == 0){<p>El prestador no tiene servicios activos.</p>}
+else{
+<EditForm Model="form" OnValidSubmit="Submit" class="form-stack"><DataAnnotationsValidator />
+<fieldset disabled="@Busy"><label>Servicio<InputSelect @bind-Value="form.ServicioId" @bind-Value:after="Refresh"><option value="0">Selecciona un servicio</option>@foreach(var s in services){<option value="@s.Id">@s.Nombre</option>}</InputSelect></label>
+<label>Mascota<InputSelect @bind-Value="form.MascotaId"><option value="0">Selecciona una mascota</option>@foreach(var p in pets){<option value="@p.Id">@p.Nombre</option>}</InputSelect></label>
+<label>Fecha<InputDate @bind-Value="form.Fecha" @bind-Value:after="Refresh" min="@Now.ToString("yyyy-MM-dd")" /></label>
+<label>Horario disponible<select @bind="slot"><option value="">Selecciona una hora</option>@foreach(var h in slots){<option value="@h.HoraInicio">@Hour(h.HoraInicio) a @Hour(h.HoraFin)</option>}</select></label>
+@if(!Busy && form.ServicioId > 0 && slots.Length == 0){<p>No hay horarios disponibles para esta fecha.</p>}
+<label class="field">Observaciones<InputTextArea @bind-Value="form.Observaciones"  /></label><ValidationMessage For="() => form.Observaciones" />
+<button class="button button-accent" disabled="@(Busy || slot is null || form.MascotaId == 0)">Confirmar reserva</button></fieldset></EditForm>
+}</section></div>}
+@code {
+    [Parameter] public int ProviderId { get; set; }
+    [Parameter] public int ServiceId { get; set; }
+    private Provider? provider;
+    private Pet[] pets = [];
+    private ServiceResponse[] services = [];
+    private ServiceResponse? Selected => services.FirstOrDefault(x => x.Id == form.ServicioId);
+    private AvailableSlotResponse[] slots = [];
+    private Reservation form = new();
+    private TimeSpan? slot;
+    private bool saved;
+    protected override Task OnParametersSetAsync() => Run(async () => {
+        saved = false;
+        provider = null;
+        var selectedProvider = await ProviderApi.Get(ProviderId);
+        if (!selectedProvider.Activo) throw new ApiException("El prestador no está disponible.");
+        pets = (await PetApi.List()).Where(x => x.Activo).ToArray();
+        services = (await ServiceApi.List(ProviderId)).Where(x => x.Activo).ToArray();
+        form = new() { PrestadorId = ProviderId, Fecha = Now.Date, ServicioId = services.Any(x => x.Id == ServiceId) ? ServiceId : 0 };
+        provider = selectedProvider;
+        await LoadSlots();
+    });
+    private Task Refresh() => Run(LoadSlots);
+    private async Task LoadSlots(){
+        slot = null;
+        slots = [];
+        if(form.Fecha.Date < Now.Date) throw new ApiException("Selecciona hoy o una fecha posterior.");
+        if(Selected is not null) slots = await AvailabilityApi.Slots(ProviderId, form.ServicioId, form.Fecha);
+    }
+    private Task Submit() => Run(async () => {
+        if(slot is null || !slots.Any(x => x.HoraInicio == slot) || form.Fecha.Date < Now.Date) throw new ApiException("Selecciona un horario disponible.");
+        form.HoraInicio = slot.Value;
+        try { Notice = await ReservationApi.Add(form); saved = true; }
+        catch(ApiException ex) when(ex.Status is 400 or 409){ await LoadSlots(); throw; }
+    });
+}

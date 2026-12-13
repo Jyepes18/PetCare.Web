@@ -1,0 +1,52 @@
+@page "/prestador/{Id:int}"
+@inherits PageBase
+@inject ProviderApiService ProviderApi
+@inject AvailabilityApiService AvailabilityApi
+@inject ReviewApiService ReviewApi
+@inject ServiceApiService ServiceApi
+<PageTitle>Detalle del prestador · PetCare</PageTitle>
+<a href="/buscar" class="back-link">← Volver a los resultados</a>
+<Feedback Busy="Busy" Error="@Error" Notice="@Notice" />
+@if(provider is not null){
+<article class="form-panel"><p class="eyebrow">@provider.NombreCategoria</p><h1>@provider.NombreNegocio</h1>
+@if(rating is not null){<p class="rating">@RatingText.Format(rating)</p>}
+<p>@provider.Descripcion</p><p>@provider.Telefono · @provider.Direccion</p>
+@if(authenticated){
+<div class="detail-columns"><section><h2>Servicios y precios</h2>
+@if(!services.Any()){<p>Sin servicios disponibles.</p>}
+@foreach(var s in services){<div class="service-edit-row"><div><strong>@s.Nombre</strong><p>@s.Descripcion</p>@Money(s.Precio) · @s.DuracionMinutos min</div>@if(canBook){<a class="button button-accent" href="@($"/reservar/{Id}/{s.Id}")">Reservar</a>}</div>}
+</section><section><h2>Horarios de atención</h2>
+@if(!hours.Any()){<p>Sin horarios publicados.</p>}
+@foreach(var h in hours){<p>@h.DiaSemana · @Hour(h.HoraInicio) a @Hour(h.HoraFin)</p>}
+</section></div>
+@if(canBook && services.Any()){<SlotPreview @key="Id" ProviderId="Id" Services="services" />}
+} else { <p><a href="/ingresar">Inicia sesión para consultar servicios, precios y horarios.</a></p> }
+<section class="review-box"><h2>Opiniones</h2>
+@if(!reviews.Any()){<p>Sin calificaciones.</p>}
+@foreach(var r in reviews){<p><strong>★ @r.Puntuacion / 5</strong> · @r.Comentario</p>}</section></article>
+}
+@code {
+    [Parameter] public int Id { get; set; }
+    private bool authenticated, canBook;
+    private Provider? provider;
+    private ProviderRatingResponse? rating;
+    private IEnumerable<ServiceResponse> services = [];
+    private IEnumerable<AvailabilityResponse> hours = [];
+    private ReviewResponse[] reviews = [];
+    protected override Task OnParametersSetAsync() => Run(async () => {
+        provider = null;
+        var item = await ProviderApi.Get(Id);
+        if (!item.Activo) throw new ApiException("Este prestador no está disponible.");
+        var principal = (await Authentication.GetAuthenticationStateAsync()).User;
+        authenticated = principal.Identity?.IsAuthenticated == true;
+        canBook = principal.IsInRole(nameof(TipoUsuario.Cliente));
+        if (authenticated)
+        {
+            services = (await ServiceApi.List(Id)).Where(s => s.Activo);
+            hours = (await AvailabilityApi.List(Id)).Where(h => h.Activo).OrderBy(h => ((int)h.DiaSemana + 6) % 7).ThenBy(h => h.HoraInicio);
+        }
+        rating = await ReviewApi.Rating(Id);
+        reviews = await ReviewApi.List(Id);
+        provider = item;
+    });
+}

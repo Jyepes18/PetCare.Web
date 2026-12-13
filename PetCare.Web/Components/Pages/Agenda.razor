@@ -1,0 +1,3 @@
+@page "/agenda"
+@attribute [Authorize(Roles = "Prestador")]
+<h1>Agenda de reservas</h1><ReservationList IsAgenda="true" />

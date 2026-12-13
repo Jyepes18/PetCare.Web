@@ -1,0 +1,45 @@
+@page "/"
+@page "/ingresar"
+@inherits PageBase
+@inject NavigationManager Navigation
+@inject AuthApiService AuthApi
+@inject JwtSession Session
+<div class="auth-view is-active">
+    <section class="auth-card">
+        <div class="auth-logo" aria-hidden="true">🐾</div>
+        <p class="eyebrow">Bienvenido a</p>
+        <h1>PetCare</h1>
+        <p class="muted">Encuentra y reserva servicios para tu mascota.</p>
+        @if (Sesion == "expirada") { <p class="feedback" role="status">Tu sesión no es válida o ha expirado. Inicia sesión nuevamente.</p> }
+        <Feedback Busy="Busy" Error="@Error" />
+        <EditForm Model="form" OnValidSubmit="Login" class="form-stack">
+            <DataAnnotationsValidator />
+            <label>Correo electrónico<InputText @bind-Value="form.Correo" type="email" autocomplete="username" /></label>
+            <ValidationMessage For="() => form.Correo" />
+            <label>Contraseña<InputText @bind-Value="form.Contrasena" type="@(visible ? "text" : "password")" autocomplete="current-password" /></label>
+            <ValidationMessage For="() => form.Contrasena" />
+            <button type="button" class="text-button" aria-pressed="@visible" @onclick="() => visible = !visible">@(visible ? "Ocultar contraseña" : "Mostrar contraseña")</button>
+            <button class="button button-primary" disabled="@Busy">Iniciar sesión</button>
+        </EditForm>
+        <p class="auth-switch">¿No tienes cuenta? <a href="/registro">Regístrate</a></p>
+        <a href="/buscar">Explorar servicios</a>
+    </section>
+</div>
+@code {
+    [SupplyParameterFromQuery] public string? Sesion { get; set; }
+    private LoginRequest form = new();
+    private bool visible;
+    protected override async Task OnInitializedAsync()
+    {
+        if ((await Authentication.GetAuthenticationStateAsync()).User.Identity?.IsAuthenticated == true)
+            Navigation.NavigateTo("/inicio", replace: true);
+    }
+    private Task Login() => Run(async () =>
+    {
+        form.Correo = form.Correo.Trim();
+        var result = await AuthApi.Login(form);
+        await Session.SignInAsync(result.Token);
+        form.Contrasena = "";
+        Navigation.NavigateTo("/inicio", replace: true);
+    });
+}

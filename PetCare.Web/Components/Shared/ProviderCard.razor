@@ -1,0 +1,25 @@
+@inherits PageBase
+@inject ServiceApiService Services
+@inject ReviewApiService Reviews
+<article class="provider-card">
+<div class="provider-card-top"><div class="provider-avatar">@Initials</div></div>
+<div class="provider-card-body"><p class="eyebrow">@Item.NombreCategoria</p><h2>@Item.NombreNegocio</h2>
+<Feedback Busy="Busy" Error="@Error" />
+@if (rating is not null){<p class="rating">@RatingText.Format(rating)</p>}
+@if(services is not null){<p>@(services.Length == 0 ? "Sin servicios disponibles" : "Desde " + Money(services.Min(x => x.Precio)))</p>}
+<div class="provider-card-actions"><a class="button button-outline" href="@($"/prestador/{Item.Id}")">Detalle</a>
+@if(canBook && services?.Length > 0){<a class="button button-accent" href="@($"/reservar/{Item.Id}")">Reservar</a>}</div></div></article>
+@code {
+    [Parameter, EditorRequired] public Provider Item { get; set; } = null!;
+    private bool canBook;
+    private string Initials => string.Concat(Item.NombreNegocio.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(s => char.ToUpper(s[0])));
+    private ProviderRatingResponse? rating;
+    private ServiceResponse[]? services;
+    protected override Task OnInitializedAsync() => Run(async () => {
+        var principal = (await Authentication.GetAuthenticationStateAsync()).User;
+        canBook = principal.IsInRole(nameof(TipoUsuario.Cliente));
+        if (principal.Identity?.IsAuthenticated == true)
+            services = (await Services.List(Item.Id)).Where(s => s.Activo).ToArray();
+        rating = await Reviews.Rating(Item.Id);
+    });
+}

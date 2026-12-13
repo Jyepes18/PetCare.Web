@@ -1,0 +1,26 @@
+@page "/buscar"
+@inherits PageBase
+@inject CategoryApiService CategoryApi
+@inject ProviderApiService ProviderApi
+<PageTitle>Buscar prestadores · PetCare</PageTitle>
+<p class="eyebrow">Servicios para mascotas</p><h1>Buscar prestadores</h1>
+<p>Selecciona una categoría y compara precios y opiniones.</p>
+<form class="search-panel" @onsubmit="Search" @onsubmit:preventDefault>
+<label>Categoría<select @bind="category"><option value="">Todas las categorías</option>@foreach(var c in categories){<option value="@c.Id">@c.Nombre</option>}</select></label>
+<label>Nombre del negocio<input type="search" @bind="name" /></label>
+<button disabled="@Busy" class="button button-accent">Buscar</button></form>
+<Feedback Busy="Busy" Error="@Error" Notice="@Notice" />
+@if (providers is not null){
+<p class="results-summary">@providers.Length prestadores encontrados</p>
+<div class="provider-grid">@foreach(var p in providers){<ProviderCard @key="p.Id" Item="p" />}</div>
+@if(providers.Length == 0){<p class="empty-state">Prueba otra categoría o cambia el nombre del negocio.</p>}
+}
+@code {
+    private Category[] categories = [];
+    private Provider[]? providers;
+    private int? category;
+    private string name = "";
+    protected override Task OnInitializedAsync() => Run(async () => { categories = await CategoryApi.Active(); await Load(); });
+    private Task Search() => Run(async () => { categories = await CategoryApi.Active(); await Load(); });
+    private async Task Load() => providers = (await ProviderApi.Search(category, name.Trim())).Where(x => x.Activo).ToArray();
+}

@@ -1,0 +1,6 @@
+<article class="stat-card"><span class="stat-icon" aria-hidden="true">@Icon</span><div><strong>@Value</strong><span>@Label</span></div></article>
+@code {
+    [Parameter] public string Icon { get; set; } = "";
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+}

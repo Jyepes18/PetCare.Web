@@ -1,0 +1,12 @@
+<div class="form-actions">
+    <button type="button" disabled="@Busy" class="button button-outline" @onclick="Edit">Editar</button>
+    <button type="button" disabled="@Busy" class="button button-outline" @onclick="Toggle">@(Active ? "Desactivar" : "Activar")</button>
+    <button type="button" disabled="@Busy" class="button button-danger" @onclick="Delete">Eliminar</button>
+</div>
+@code {
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool Active { get; set; }
+    [Parameter] public EventCallback Edit { get; set; }
+    [Parameter] public EventCallback Toggle { get; set; }
+    [Parameter] public EventCallback Delete { get; set; }
+}

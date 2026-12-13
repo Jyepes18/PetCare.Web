@@ -1,0 +1,41 @@
+@page "/inicio"
+@inherits PageBase
+@attribute [Authorize]
+@inject UserApiService UserApi
+@inject PetApiService PetApi
+@inject ProviderApiService ProviderApi
+@inject ServiceApiService ServiceApi
+@inject ReservationApiService ReservationApi
+@inject ReviewApiService ReviewApi
+<PageTitle>Inicio · PetCare</PageTitle>
+<Feedback Busy="Busy" Error="@Error" Notice="@Notice" />
+@if(user is not null){
+<div class="hero-panel"><div><h1>Hola, @user.Nombre</h1><p>@(client ? "Administra tus mascotas y reserva servicios de forma sencilla." : business?.NombreNegocio ?? "Completa el perfil de tu negocio para ofrecer servicios.")</p>
+<a class="button button-accent" href="@(client ? "/buscar" : "/negocio")">@(client ? "Buscar servicios" : "Perfil del prestador")</a></div><div class="hero-pets">🐕 🐈</div></div>
+@if(loaded){
+<div class="stats-grid">
+@if(client){<Stat Label="Mascotas registradas" Icon="🐾" Value="@count.ToString()" /><Stat Label="Reservas activas" Icon="📅" Value="@bookings.Count(x => x.Estado is ReservationStatus.Pendiente or ReservationStatus.Confirmada).ToString()" />}
+else{<Stat Label="Servicios publicados" Icon="🐾" Value="@count.ToString()" /><Stat Label="Pendientes" Icon="📅" Value="@bookings.Count(x => x.Estado == ReservationStatus.Pendiente).ToString()" /><Stat Label="Confirmadas" Icon="✓" Value="@bookings.Count(x => x.Estado == ReservationStatus.Confirmada).ToString()" /><Stat Label="Valoración" Icon="★" Value="@rating" />}
+<Stat Label="Próximas citas" Icon="📆" Value="@bookings.Count(x => x.Estado == ReservationStatus.Confirmada && x.Fecha.Date.Add(x.HoraInicio) >= Now).ToString()" /></div>}
+<h2>Accesos rápidos</h2><div class="quick-grid">@foreach(var link in Links){<a class="quick-card" href="@link.Path">@link.Name →</a>}</div>}
+@code {
+    private UserResponse? user;
+    private Provider? business;
+    private bool client, loaded;
+    private int count;
+    private string rating = "";
+    private ReservationResponse[] bookings = [];
+    private (string Path, string Name)[] Links => client ? [("/mascotas","Mis mascotas"),("/buscar","Buscar servicios"),("/reservas","Mis reservas")] : [("/negocio","Perfil comercial"),("/servicios","Mis servicios"),("/disponibilidad","Disponibilidad"),("/agenda","Agenda")];
+    protected override Task OnInitializedAsync() => Run(async () => {
+        user = await UserApi.Get();
+        client = (await Authentication.GetAuthenticationStateAsync()).User.IsInRole(nameof(TipoUsuario.Cliente));
+        if(client){ count = (await PetApi.List()).Length; bookings = await ReservationApi.Client(); }
+        else {
+            try { business = await ProviderApi.Owned(); } catch(ApiException ex) when(ex.Status == 404){return;}
+            count = (await ServiceApi.List(business.Id)).Count(x => x.Activo);
+            bookings = await ReservationApi.Provider();
+            rating = RatingText.Format(await ReviewApi.Rating(business.Id));
+        }
+        loaded = true;
+    });
+}

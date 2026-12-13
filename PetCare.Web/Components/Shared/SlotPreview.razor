@@ -1,0 +1,47 @@
+@inherits PageBase
+@inject AvailabilityApiService AvailabilityApi
+<section class="review-box">
+    <h2>Consultar horarios disponibles</h2>
+    <fieldset disabled="@Busy" class="form-grid">
+        <label>Servicio
+            <select @bind="service" @bind:after="Load">
+                <option value="0">Selecciona un servicio</option>
+                @foreach (var item in Services)
+                {
+                    <option value="@item.Id">@item.Nombre</option>
+                }
+            </select>
+        </label>
+        <label>Fecha <input type="date" min="@Now.ToString("yyyy-MM-dd")" @bind="date" @bind:after="Load" /></label>
+    </fieldset>
+    <Feedback Busy="Busy" Error="@Error" />
+    @if (slots is { Length: 0 })
+    {
+        <p>No hay horarios disponibles para esta fecha.</p>
+    }
+    else if (slots is not null)
+    {
+        <ul class="time-slots" aria-label="Horarios en Colombia">
+            @foreach (var slot in slots)
+            {
+                <li class="tag">@Hour(slot.HoraInicio) a @Hour(slot.HoraFin)</li>
+            }
+        </ul>
+        <a class="button button-accent" href="@($"/reservar/{ProviderId}/{service}")">Reservar este servicio</a>
+    }
+</section>
+@code {
+    [Parameter] public int ProviderId { get; set; }
+    [Parameter, EditorRequired] public IEnumerable<ServiceResponse> Services { get; set; } = [];
+    private int service;
+    private DateTime? date = Now.Date;
+    private AvailableSlotResponse[]? slots;
+
+    private Task Load() => Run(async () =>
+    {
+        slots = null;
+        if (service == 0 || date is null) return;
+        if (date.Value.Date < Now.Date) throw new ApiException("Elige hoy o una fecha posterior.");
+        slots = await AvailabilityApi.Slots(ProviderId, service, date.Value);
+    });
+}

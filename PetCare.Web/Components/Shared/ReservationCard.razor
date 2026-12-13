@@ -1,0 +1,46 @@
+@inherits PageBase
+@inject ReservationApiService Reservations
+@inject ProviderApiService Providers
+@inject PetApiService Pets
+@inject ServiceApiService Services
+@inject IJSRuntime JS
+<article class="form-panel"><div class="section-heading"><div><p class="eyebrow">@Item.Fecha.ToString("D") · @Hour(Item.HoraInicio) a @Hour(Item.HoraFin)</p><h2>@service</h2></div><StatusBadge State="Item.Estado" /></div>
+<p>@business · @pet @if(IsAgenda){<span>· @client</span>}</p>
+<p>@Money(Item.Precio)</p>
+@if(!IsAgenda){<a href="@($"/reservas/{Item.Id}")">Ver resumen</a>}
+<details><summary>Detalle de la reserva</summary><p>Reserva #@Item.Id · @Item.Observaciones</p>@if(Item.MotivoCancelacion is not null){<p>Motivo de cancelación · @Item.MotivoCancelacion</p>}</details>
+<Feedback Busy="Busy" Error="@Error" Notice="@Notice" />
+<div class="form-actions">
+@if(IsAgenda && Item.Estado == ReservationStatus.Pendiente){<button class="button button-primary" disabled="@Busy" @onclick="() => Change(Reservations.Confirm, ConfirmText)">Confirmar</button><button class="button button-danger" disabled="@Busy" @onclick="() => Change(Reservations.Reject, RejectText)">Rechazar</button>}
+@if(IsAgenda && Item.Estado == ReservationStatus.Confirmada && Item.Fecha.Date.Add(Item.HoraFin) <= Now){<button class="button button-primary" disabled="@Busy" @onclick="() => Change(Reservations.Complete, CompleteText)">Finalizar</button>}
+@if(Item.Estado is ReservationStatus.Pendiente or ReservationStatus.Confirmada){<button class="button button-outline" disabled="@Busy" @onclick="() => cancelling = !cancelling">Cancelar reserva</button>}
+</div>
+@if(cancelling){<EditForm Model="cancel" OnValidSubmit="Cancel" class="form-stack"><DataAnnotationsValidator />
+<label class="field">Motivo de cancelación<InputTextArea @bind-Value="cancel.MotivoCancelacion"  /></label><ValidationMessage For="() => cancel.MotivoCancelacion" /><button class="button button-primary" disabled="@Busy">Confirmar cancelación</button></EditForm>}
+@if(!IsAgenda && Item.Estado == ReservationStatus.Completada){<ReviewEditor Reservation="Item" />}</article>
+@code {
+    [Parameter, EditorRequired] public ReservationResponse Item { get; set; } = null!;
+    [Parameter] public bool IsAgenda { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    private const string ConfirmText = "¿Confirmar la reserva?", RejectText = "¿Rechazar la reserva?", CompleteText = "¿Finalizar la reserva?";
+    private string business = "", pet = "", client = "", service = "";
+    private bool cancelling;
+    private CancelReservationRequest cancel = new();
+    protected override Task OnInitializedAsync() => Run(async () => {
+        service = (await Services.Get(Item.ServicioId)).Nombre;
+        pet = IsAgenda ? $"Mascota #{Item.MascotaId}" : (await Pets.Get(Item.MascotaId)).Nombre;
+        business = (await Providers.Get(Item.PrestadorId)).NombreNegocio;
+        if(IsAgenda) client = $"Cliente #{Item.ClienteId}";
+    });
+    private Task Change(Func<int, Task<string>> action, string question) => Run(async () => {
+        if(!await JS.InvokeAsync<bool>("confirm", question)) return;
+        Notice = await action(Item.Id);
+        cancelling = false;
+        await Changed.InvokeAsync();
+    });
+    private Task Cancel() => Run(async () => {
+        Notice = await Reservations.Cancel(Item.Id, cancel.MotivoCancelacion);
+        cancelling = false;
+        await Changed.InvokeAsync();
+    });
+}

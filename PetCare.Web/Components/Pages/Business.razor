@@ -1,0 +1,35 @@
+@page "/negocio"
+@inherits PageBase
+@attribute [Authorize(Roles = "Prestador")]
+@inject ProviderApiService ProviderApi
+@inject CategoryApiService CategoryApi
+@inject ServiceApiService ServiceApi
+<PageTitle>Perfil del prestador · PetCare</PageTitle>
+<h1>Perfil del prestador</h1><Feedback Busy="Busy" Error="@Error" Notice="@Notice" />
+@if(ready){
+<div class="provider-profile-layout"><EditForm Model="form" OnValidSubmit="Save" class="form-panel form-stack"><DataAnnotationsValidator />
+<label class="field">Nombre del negocio<InputText @bind-Value="form.NombreNegocio"  /></label><ValidationMessage For="() => form.NombreNegocio" />
+<label>Categoría<InputSelect @bind-Value="form.CategoriaId"><option value="0">Selecciona una categoría</option>@foreach(var c in categories){<option value="@c.Id">@c.Nombre</option>}</InputSelect></label>
+<label class="field">Teléfono<InputText @bind-Value="form.Telefono" type="tel" /></label><ValidationMessage For="() => form.Telefono" /><label class="field">Dirección<InputText @bind-Value="form.Direccion"  /></label><ValidationMessage For="() => form.Direccion" /><label class="field">Descripción<InputTextArea @bind-Value="form.Descripcion"  /></label><ValidationMessage For="() => form.Descripcion" /><button class="button button-primary" disabled="@Busy">Guardar perfil</button>
+</EditForm><aside class="services-panel"><h2>Servicios publicados</h2>
+@foreach(var s in services.Where(x => x.Activo)){<p>@s.Nombre · @Money(s.Precio)</p>}
+@if(form.Id > 0){<a class="button button-outline" href="/servicios">Administrar servicios</a>}else{<p>Registra tu negocio para publicar servicios.</p>}</aside></div>}
+@code {
+    private Provider form = new();
+    private bool ready;
+    private Category[] categories = [];
+    private ServiceResponse[] services = [];
+    protected override Task OnInitializedAsync() => Run(Load);
+    private async Task Load(){
+        categories = await CategoryApi.Active();
+        try { form = await ProviderApi.Owned(); }
+        catch(ApiException ex) when(ex.Status == 404){ form = new(); }
+        if(form.Id > 0) services = await ServiceApi.List(form.Id);
+        ready = true;
+    }
+    private Task Save() => Run(async () => {
+        if(form.CategoriaId <= 0) throw new ApiException("Selecciona la categoría del negocio.");
+        Notice = form.Id == 0 ? await ProviderApi.Add(form) : await ProviderApi.Update(form);
+        await Load();
+    });
+}

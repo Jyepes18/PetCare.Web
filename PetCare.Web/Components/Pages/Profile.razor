@@ -1,0 +1,17 @@
+@page "/perfil"
+@inherits PageBase
+@attribute [Authorize]
+@inject UserApiService UserApi
+<PageTitle>Mi perfil · PetCare</PageTitle>
+<h1>Mi perfil</h1><Feedback Busy="Busy" Error="@Error" Notice="@Notice" />
+@if(form is not null){<EditForm Model="form" OnValidSubmit="Save" class="form-panel form-stack"><DataAnnotationsValidator />
+<label class="field">Nombre completo<InputText @bind-Value="form.Nombre" required maxlength="150" /></label><ValidationMessage For="() => form.Nombre" /><label class="field">Correo electrónico<InputText @bind-Value="form.Correo" type="email" required maxlength="150" /></label><ValidationMessage For="() => form.Correo" />
+<p>Tipo de cuenta · @form.TipoUsuario</p><button class="button button-primary" disabled="@Busy">Guardar cambios</button></EditForm>}
+@code {
+    private UpdateUserRequest? form;
+    protected override Task OnInitializedAsync() => Run(async () => {
+        var u = await UserApi.Get();
+        form = new() { Nombre = u.Nombre, Correo = u.Correo, TipoUsuario = u.TipoUsuario };
+    });
+    private Task Save() => Run(async () => Notice = await UserApi.Update(form!));
+}

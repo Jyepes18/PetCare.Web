@@ -1,0 +1,64 @@
+@page "/mascotas"
+@inherits PageBase
+@attribute [Authorize(Roles = "Cliente")]
+@inject PetApiService PetApi
+<PageTitle>Mis mascotas · PetCare</PageTitle>
+@inject IJSRuntime JS
+<h1>Mis mascotas</h1>
+<Feedback Busy="Busy" Error="@Error" Notice="@Notice" />
+@if (loaded){
+<button class="button button-primary" disabled="@Busy" @onclick="New">+ Registrar mascota</button>
+@if(form is not null){
+<EditForm Model="form" OnValidSubmit="Save" class="form-panel form-stack" @key="form"><DataAnnotationsValidator />
+<h2>@(editing == 0 ? "Registrar" : "Editar") mascota</h2>
+<label class="field">Nombre<InputText @bind-Value="form.Nombre"  /></label><ValidationMessage For="() => form.Nombre" /><label>Tipo de mascota<InputSelect @bind-Value="form.TipoMascota">@foreach(var t in Enum.GetValues<TipoMascota>()){<option value="@t">@t</option>}</InputSelect></label><label class="field">Raza<InputText @bind-Value="form.Raza"  /></label><ValidationMessage For="() => form.Raza" /><label class="field">Edad en años<InputNumber @bind-Value="form.Edad" min="0" max="30" /></label><ValidationMessage For="() => form.Edad" />
+<div class="form-actions"><button class="button button-primary" disabled="@Busy">Guardar</button> <button class="button button-outline" type="button" disabled="@Busy" @onclick="() => form = null">Cancelar</button></div></EditForm>
+}
+@if(items.Length == 0 && !Busy && Error is null){<p class="empty-state">Aún no tienes registros. Agrega tu primera mascota.</p>}
+<div class="cards-grid">@foreach(var item in items){
+<article class="pet-card pet-card-body"><span class="stat-icon">@(item.TipoMascota == TipoMascota.Gato ? "🐈" : "🐾")</span><h2>@item.Nombre</h2><p>@item.TipoMascota · @item.Raza · @item.Edad años</p><p class="tag">@(item.Activo ? "Activo" : "Inactivo")</p>
+<RecordActions Busy="Busy" Active="item.Activo" Edit="() => Edit(item)" Toggle="() => Toggle(item)" Delete="() => Delete(item)" /></article>
+}</div>
+}
+@code {
+    private bool loaded;
+    private int editing;
+    private Pet? form;
+    private Pet[] items = [];
+    
+    protected override Task OnInitializedAsync() => Run(async () => {
+        await Load();
+        loaded = true;
+    });
+    private async Task Load() => items = await PetApi.List();
+    private void New()
+    {
+        editing = 0;
+        form = new() { TipoMascota = TipoMascota.Perro };
+        
+    }
+    private void Edit(Pet item)
+    {
+        editing = item.Id;
+        form = new() { Id = item.Id, Nombre = item.Nombre, TipoMascota = item.TipoMascota, Raza = item.Raza, Edad = item.Edad, Activo = item.Activo };
+        
+    }
+    private Task Save() => Run(async () => {
+        if(form is null) return;
+        Notice = editing == 0 ? await PetApi.Add(form) : await PetApi.Update(form);
+        form = null;
+        await Load();
+    });
+    private Task Toggle(Pet item) => Run(async () => {
+        if (!await JS.InvokeAsync<bool>("confirm", item.Activo ? "¿Desactivar este registro?" : "¿Activar este registro?")) return;
+        Notice = item.Activo ? await PetApi.Deactivate(item.Id) : await PetApi.Activate(item.Id);
+        form = null;
+        await Load();
+    });
+    private Task Delete(Pet item) => Run(async () => {
+        if (!await JS.InvokeAsync<bool>("confirm", "¿Eliminar este registro?")) return;
+        Notice = await PetApi.Delete(item.Id);
+        form = null;
+        await Load();
+    });
+}

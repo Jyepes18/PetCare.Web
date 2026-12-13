@@ -1,0 +1,55 @@
+@inject JwtSession Session
+@inject UserApiService Users
+@inject NavigationManager Navigation
+@if (!ready)
+{
+    @if (error is null) { <p role="status">Recuperando tu sesión…</p> }
+    else
+    {
+        <p role="alert">@error</p>
+        <button class="button button-primary" @onclick="Restore">Reintentar</button>
+        <AuthorizeView><button class="button button-outline" @onclick="Session.SignOutAsync">Cerrar sesión</button></AuthorizeView>
+    }
+}
+else
+{
+    <Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+        <Found Context="route">
+            <AuthorizeRouteView @key="Navigation.Uri" RouteData="route" DefaultLayout="typeof(MainLayout)">
+                <NotAuthorized Context="auth">
+                    @if (auth.User.Identity?.IsAuthenticated == true)
+                    {
+                        <p role="alert">Tu cuenta no tiene permiso para acceder a esta página.</p><a href="/inicio">Volver al inicio</a>
+                    }
+                    else { <RedirectLogin /> }
+                </NotAuthorized>
+            </AuthorizeRouteView>
+            <FocusOnNavigate RouteData="route" Selector="h1" />
+        </Found>
+    </Router>
+}
+@code {
+    private bool ready;
+    private string? error;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await Restore();
+    }
+
+    private async Task Restore()
+    {
+        error = null;
+        try
+        {
+            if (!await Session.RestoreAsync()) return;
+            // Validate the restored credential with the API before mounting private components.
+            if ((await Session.GetAuthenticationStateAsync()).User.Identity?.IsAuthenticated == true)
+                await Users.Get();
+            ready = true;
+        }
+        catch (ApiException ex) { error = ex.Message; }
+        catch (JSException) { error = "Permite el almacenamiento del navegador para iniciar sesión."; }
+        StateHasChanged();
+    }
+}

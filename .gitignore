@@ -1,0 +1,47 @@
+﻿/PetCare.Web.slnx
+
+# Rider, Visual Studio y preferencias personales
+.idea/
+.vs/
+*.suo
+*.user
+*.rsuser
+*.DotSettings.user
+*.sln.iml
+_ReSharper*/
+
+# Compilación y publicación de .NET
+[Bb]in/
+[Oo]bj/
+artifacts/
+publish/
+*.pubxml
+*.publishsettings
+
+# Pruebas y registros
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+*.log
+
+# Dependencias de herramientas frontend
+node_modules/
+.npm/
+.vite/
+
+# Configuración local y certificados
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.*.Local.json
+*.pfx
+*.p12
+*.key
+*.pem
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+Desktop.ini

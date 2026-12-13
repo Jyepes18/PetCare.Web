@@ -1,0 +1,32 @@
+@inherits PageBase
+@inject ReviewApiService Reviews
+@inject IJSRuntime JS
+<h3>Tu calificación</h3><Feedback Busy="Busy" Error="@Error" Notice="@Notice" />
+@if(ready){<EditForm Model="form" OnValidSubmit="Save" class="form-stack"><DataAnnotationsValidator />
+<fieldset class="stars"><legend>Puntuación</legend>@for(int i=1;i<=5;i++){int n=i;<button class="star" aria-label="@($"{n} de 5 estrellas")" aria-pressed="@(form.Puntuacion == n)" type="button" @onclick="() => form.Puntuacion = n">@(n <= form.Puntuacion ? "★" : "☆")</button>}</fieldset>
+<ValidationMessage For="() => form.Puntuacion" /><label class="field">Comentario<InputTextArea @bind-Value="form.Comentario"  /></label><ValidationMessage For="() => form.Comentario" />
+<button class="button button-primary" disabled="@Busy">@(id == 0 ? "Publicar calificación" : "Actualizar calificación")</button>
+@if(id > 0){<button type="button" class="button button-outline" disabled="@Busy" @onclick="Delete">Eliminar calificación</button>}</EditForm>}
+@code {
+    [Parameter, EditorRequired] public ReservationResponse Reservation { get; set; } = null!;
+    private Review form = new();
+    private int id;
+    private bool ready;
+    protected override Task OnInitializedAsync() => Run(Load);
+    private async Task Load(){
+        form = new() { ReservaId = Reservation.Id };
+        try{
+            var r = await Reviews.ForReservation(Reservation.Id);
+            id = r.Id; form.Puntuacion = r.Puntuacion; form.Comentario = r.Comentario;
+        } catch(ApiException ex) when(ex.Status == 404){ id = 0; }
+        ready = true;
+    }
+    private Task Save() => Run(async () => {
+        Notice = id > 0 ? await Reviews.Update(id,form) : await Reviews.Add(form);
+        ready = false; await Load();
+    });
+    private Task Delete() => Run(async () => {
+        if(!await JS.InvokeAsync<bool>("confirm", "¿Eliminar tu calificación?")) return;
+        Notice = await Reviews.Delete(id); await Load();
+    });
+}

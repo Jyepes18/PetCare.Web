@@ -1,0 +1,81 @@
+@page "/disponibilidad"
+@inherits PageBase
+@attribute [Authorize(Roles = "Prestador")]
+@inject AvailabilityApiService AvailabilityApi
+@inject ProviderApiService ProviderApi
+<PageTitle>Disponibilidad semanal · PetCare</PageTitle>
+@inject IJSRuntime JS
+<h1>Disponibilidad semanal</h1>
+<Feedback Busy="Busy" Error="@Error" Notice="@Notice" />
+@if (owner > 0){
+<button class="button button-primary" disabled="@Busy" @onclick="New">+ Registrar bloque</button>
+@if(form is not null){
+<EditForm Model="form" OnValidSubmit="Save" class="form-panel form-stack" @key="form"><DataAnnotationsValidator />
+<h2>@(editing == 0 ? "Registrar" : "Editar") bloque</h2>
+<label>Día<InputSelect @bind-Value="form.DiaSemana">@foreach(var day in Days){<option value="@day">@DayName(day)</option>}</InputSelect></label><label>Desde<InputDate Type="InputDateType.Time" @bind-Value="start" /></label><label>Hasta<InputDate Type="InputDateType.Time" @bind-Value="end" /></label>
+<div class="form-actions"><button class="button button-primary" disabled="@Busy">Guardar</button> <button class="button button-outline" type="button" disabled="@Busy" @onclick="() => form = null">Cancelar</button></div></EditForm>
+}
+@if(items.Length == 0 && !Busy && Error is null){<p class="empty-state">Aún no tienes registros. Agrega tu primer bloque.</p>}
+<div class="cards-grid">
+@foreach (var day in Days)
+{
+    <section class="form-panel">
+        <h2>@DayName(day)</h2>
+        @if (!items.Any(item => item.DiaSemana == day))
+        {
+            <p class="muted">Sin bloques de atención.</p>
+        }
+        @foreach (var item in items.Where(item => item.DiaSemana == day))
+        {
+<article class="schedule-block"><p>@Hour(item.HoraInicio) a @Hour(item.HoraFin)</p><p class="tag">@(item.Activo ? "Activo" : "Inactivo")</p>
+<RecordActions Busy="Busy" Active="item.Activo" Edit="() => Edit(item)" Toggle="() => Toggle(item)" Delete="() => Delete(item)" /></article>
+        }
+    </section>
+}
+</div>
+}else if(!Busy){<a href="/negocio">Completar el perfil comercial</a>}
+@code {
+    private static readonly DiaSemana[] Days = Enum.GetValues<DiaSemana>().OrderBy(d => ((int)d + 6) % 7).ToArray();
+    private static string DayName(DiaSemana day) => System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetDayName((DayOfWeek)day);
+    private int owner, editing;
+    private UpdateAvailabilityRequest? form;
+    private AvailabilityResponse[] items = [];
+    private TimeOnly start, end;
+    protected override Task OnInitializedAsync() => Run(async () => {
+        owner = (await ProviderApi.Owned()).Id;
+        await Load();
+    });
+    private async Task Load() => items = (await AvailabilityApi.List(owner)).OrderBy(x => ((int)x.DiaSemana + 6) % 7).ThenBy(x => x.HoraInicio).ToArray();
+    private void New()
+    {
+        editing = 0;
+        form = new() { DiaSemana = DiaSemana.Lunes };
+        start = new(8, 0); end = new(12, 0);
+    }
+    private void Edit(AvailabilityResponse item)
+    {
+        editing = item.Id;
+        form = new() { DiaSemana = item.DiaSemana, HoraInicio = item.HoraInicio, HoraFin = item.HoraFin };
+        start = TimeOnly.FromTimeSpan(item.HoraInicio); end = TimeOnly.FromTimeSpan(item.HoraFin);
+    }
+    private Task Save() => Run(async () => {
+        if(form is null) return;
+        if(end <= start) throw new ApiException("La hora final debe ser posterior a la inicial.");
+        form.HoraInicio = start.ToTimeSpan(); form.HoraFin = end.ToTimeSpan();
+        Notice = editing == 0 ? await AvailabilityApi.Add(form) : await AvailabilityApi.Update(editing, form);
+        form = null;
+        await Load();
+    });
+    private Task Toggle(AvailabilityResponse item) => Run(async () => {
+        if (!await JS.InvokeAsync<bool>("confirm", item.Activo ? "¿Desactivar este registro?" : "¿Activar este registro?")) return;
+        Notice = item.Activo ? await AvailabilityApi.Deactivate(item.Id) : await AvailabilityApi.Activate(item.Id);
+        form = null;
+        await Load();
+    });
+    private Task Delete(AvailabilityResponse item) => Run(async () => {
+        if (!await JS.InvokeAsync<bool>("confirm", "¿Eliminar este registro?")) return;
+        Notice = await AvailabilityApi.Delete(item.Id);
+        form = null;
+        await Load();
+    });
+}

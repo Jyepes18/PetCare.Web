@@ -1,0 +1,17 @@
+@inject JwtSession Session
+<nav class="pet-nav" aria-label="Navegación principal">
+<AuthorizeView>
+    <Authorized>
+        <a href="/inicio">Inicio</a>
+        @if (context.User.IsInRole("Cliente")) {
+            <a href="/mascotas">Mis mascotas</a><a href="/buscar">Buscar servicios</a><a href="/reservas">Mis reservas</a>
+        } else if (context.User.IsInRole("Prestador")) {
+            <a href="/negocio">Perfil del prestador</a><a href="/servicios">Mis servicios</a><a href="/disponibilidad">Disponibilidad</a><a href="/agenda">Agenda</a>
+        }
+        <a href="/perfil">Mi perfil</a>
+        <span>@context.User.Identity?.Name</span>
+        <button type="button" class="button button-outline" @onclick="Session.SignOutAsync">Cerrar sesión</button>
+    </Authorized>
+    <NotAuthorized><a href="/buscar">Buscar servicios</a><a href="/ingresar">Iniciar sesión</a></NotAuthorized>
+</AuthorizeView>
+</nav>

@@ -1,0 +1,5 @@
+<span class="status @Color">@State</span>
+@code {
+    [Parameter] public ReservationStatus State { get; set; }
+    private string Color => State switch { ReservationStatus.Pendiente => "status-pending", ReservationStatus.Cancelada or ReservationStatus.Rechazada => "status-cancelled", _ => "status-confirmed" };
+}

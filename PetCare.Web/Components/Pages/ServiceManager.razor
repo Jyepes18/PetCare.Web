@@ -1,0 +1,65 @@
+@page "/servicios"
+@inherits PageBase
+@attribute [Authorize(Roles = "Prestador")]
+@inject ServiceApiService ServiceApi
+@inject ProviderApiService ProviderApi
+<PageTitle>Mis servicios · PetCare</PageTitle>
+@inject IJSRuntime JS
+<h1>Mis servicios</h1>
+<Feedback Busy="Busy" Error="@Error" Notice="@Notice" />
+@if (owner > 0){
+<button type="button" class="button button-primary" disabled="@Busy" @onclick="New">+ Registrar servicio</button>
+@if(form is not null){
+<EditForm FormName="servicio" Model="form" OnValidSubmit="Save" class="form-panel form-stack" @key="form"><DataAnnotationsValidator />
+<h2>@(editing == 0 ? "Registrar" : "Editar") servicio</h2>
+<label class="field">Nombre<InputText @bind-Value="form.Nombre"  /></label><ValidationMessage For="() => form.Nombre" /><label class="field">Descripción<InputTextArea @bind-Value="form.Descripcion"  /></label><ValidationMessage For="() => form.Descripcion" /><label class="field">Precio en pesos colombianos<InputNumber @bind-Value="form.Precio" min="0" step="0.01" /></label><ValidationMessage For="() => form.Precio" /><label class="field">Duración en minutos<InputNumber @bind-Value="form.DuracionMinutos" min="1" /></label><ValidationMessage For="() => form.DuracionMinutos" />
+<div class="form-actions"><button type="submit" class="button button-primary" disabled="@Busy">Guardar</button> <button class="button button-outline" type="button" disabled="@Busy" @onclick="() => form = null">Cancelar</button></div></EditForm>
+}
+@if(items.Length == 0 && !Busy && Error is null){<p class="empty-state">Aún no tienes registros. Agrega tu primer servicio.</p>}
+<div class="cards-grid">@foreach(var item in items){
+<article class="pet-card pet-card-body"><h2>@item.Nombre</h2><p>@item.Descripcion</p><p>@Money(item.Precio) · @item.DuracionMinutos min</p><p class="tag">@(item.Activo ? "Activo" : "Inactivo")</p>
+<RecordActions Busy="Busy" Active="item.Activo" Edit="() => Edit(item)" Toggle="() => Toggle(item)" Delete="() => Delete(item)" /></article>
+}</div>
+}else if(!Busy){<a href="/negocio">Completar el perfil comercial</a>}
+@code {
+    private int owner, editing;
+    private UpdateServiceRequest? form;
+    private ServiceResponse[] items = [];
+    
+    protected override Task OnInitializedAsync() => Run(async () => {
+        owner = (await ProviderApi.Owned()).Id;
+        await Load();
+    });
+    private async Task Load() => items = await ServiceApi.List(owner);
+    private void New()
+    {
+        editing = 0;
+        form = new() {  };
+        
+    }
+    private void Edit(ServiceResponse item)
+    {
+        editing = item.Id;
+        form = new() { Nombre = item.Nombre, Descripcion = item.Descripcion, Precio = item.Precio, DuracionMinutos = item.DuracionMinutos };
+        
+    }
+    private Task Save() => Run(async () => {
+        if(form is null) return;
+        
+        Notice = editing == 0 ? await ServiceApi.Add(form) : await ServiceApi.Update(editing, form);
+        form = null;
+        await Load();
+    });
+    private Task Toggle(ServiceResponse item) => Run(async () => {
+        if (!await JS.InvokeAsync<bool>("confirm", item.Activo ? "¿Desactivar este registro?" : "¿Activar este registro?")) return;
+        Notice = item.Activo ? await ServiceApi.Deactivate(item.Id) : await ServiceApi.Activate(item.Id);
+        form = null;
+        await Load();
+    });
+    private Task Delete(ServiceResponse item) => Run(async () => {
+        if (!await JS.InvokeAsync<bool>("confirm", "¿Eliminar este registro?")) return;
+        Notice = await ServiceApi.Delete(item.Id);
+        form = null;
+        await Load();
+    });
+}

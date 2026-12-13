@@ -1,0 +1,8 @@
+@if (Busy) { <p role="status">Cargando…</p> }
+@if (Error is not null) { <p role="alert" class="feedback error">@Error</p> }
+@if (Notice is not null) { <p role="status" class="feedback success">@Notice</p> }
+@code {
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public string? Notice { get; set; }
+}
